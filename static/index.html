@@ -62,9 +62,9 @@ tr:hover td{background:var(--bg)}
 const ALIAS={};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const MAP={customer:"Customer",client:"Customer",month:"Month",date:"Month",loginid:"LoginID",agentid:"AgentID",agent:"Agent",agentname:"Agent",name:"Agent",status:"Status",role:"Role",dep:"Department",department:"Department"};
-const COLS=["LoginID","AgentID","Agent","Status","Role","Department"];
-let D={},cur=null,tab="dash",ym="",F={q:"",status:"",role:"",dep:""},sort={k:"AgentID",d:1},H={r:"3",f:"",t:""},updated=null,err="",demoOn=false,diag=null,showDiag=false,loading=true;
+const MAP={customer:"Customer",client:"Customer",month:"Month",date:"Month",loginid:"LoginID",agentid:"AgentID",agent:"Agent",agentname:"Agent",name:"Agent",status:"Status",role:"Role",dep:"Department",department:"Department",createddate:"Created Date",created:"Created Date",updateddate:"Updated Date",updated:"Updated Date",lastupdated:"Updated Date"};
+const COLS=["LoginID","AgentID","Agent","Status","Role","Department","Created Date","Updated Date"];
+let D={},cur=null,tab="dash",ym="",F={q:"",status:"",role:"",dep:"",cf:"",ct:"",uf:"",ut:""},sort={k:"AgentID",d:1},H={r:"3",f:"",t:""},updated=null,err="",demoOn=false,diag=null,showDiag=false,loading=true;
 const norm=s=>String(s||"").toLowerCase().replace(/[^a-z]/g,"");
 const ml=k=>{if(!/^\d{4}-\d{2}$/.test(k))return "Current";const[y,m]=k.split("-");return new Date(y,m-1).toLocaleString("en",{month:"short",year:"numeric"})};
 function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",2600)}
@@ -76,19 +76,26 @@ function csv(t){const r=[];let row=[],f="",q=false;for(let i=0;i<t.length;i++){c
 function mkey(v){v=String(v||"").trim();if(!v)return"current";let m=v.match(/^(\d{4})[-\/](\d{1,2})/);if(m)return m[1]+"-"+m[2].padStart(2,"0");
   m=v.match(/^(\d{1,2})[\/-](\d{4})$/);if(m)return m[2]+"-"+m[1].padStart(2,"0");
   const d=new Date(v);return isNaN(d)?"current":d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")}
+function normDate(v){v=String(v||"").trim();if(!v)return"";let m=v.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[0];
+  m=v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);if(m){let y=m[3];if(y.length==2)y="20"+y;return y+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0")}
+  const d=new Date(v);return isNaN(d)?v:d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+const fd=v=>{const m=String(v||"").match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?new Date(m[1],m[2]-1,m[3]).toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}):esc(v||"—")};
+const inr=(v,f,t)=>(!f&&!t)||(v&&(!f||v>=f)&&(!t||v<=t));
 function add(t,tab){const hd=(t[0]||[]).map(h=>MAP[norm(h)]);
   const tm=tab.match(/^(.*?)[\s_|-]+(\d{4}-\d{2})$/),tc=(tm?tm[1]:tab).trim(),tk=tm?tm[2]:"";
   t.slice(1).forEach(r=>{const o={};hd.forEach((h,i)=>{if(h)o[h]=String(r[i]??"").trim()});
     if(!(o.LoginID||o.AgentID||o.Agent))return;
     o.Status=/^(enable|active|1|yes|true)/i.test(o.Status||"")?"Enabled":"Disabled";
     o.Role=o.Role?o.Role[0].toUpperCase()+o.Role.slice(1):"Agent";
+    ["Created Date","Updated Date"].forEach(f=>{if(o[f])o[f]=normDate(o[f])});
     const c0=o.Customer||tc||"Default",c=ALIAS[c0]||c0,k=mkey(o.Month||tk);o.Customer=c;((D[c]=D[c]||{})[k]=D[c][k]||[]).push(o)})}
 function sheetId(u){const m=u.match(/\/spreadsheets\/d\/([\w-]+)/);return m&&!/\/d\/e\//.test(u)?m[1]:""}
 async function fetchCsv(u){const r=await fetch(u+(u.includes("?")?"&":"?")+"_="+Date.now(),{cache:"no-store"});if(!r.ok)throw 0;const t=await r.text();if(/^\s*<(!doctype|html)/i.test(t))throw 1;return csv(t)}
 function issues(a){const o=[],seen={},d=new Set();a.forEach(r=>{const k=r.LoginID||r.AgentID;if(k){if(seen[k])d.add(k);seen[k]=1}});
   if(d.size)o.push(d.size+" duplicate ID(s): "+[...d].slice(0,5).join(", "));
   const mm=a.filter(r=>r.LoginID&&r.AgentID&&r.LoginID!==r.AgentID);if(mm.length)o.push(mm.length+" row(s) where LoginID differs from AgentID ("+mm.slice(0,3).map(r=>r.Agent).join(", ")+(mm.length>3?" …":"")+")");
-  const nd=a.filter(r=>!r.Department).length;if(nd)o.push(nd+" without department");return o}
+  const nd=a.filter(r=>!r.Department).length;if(nd)o.push(nd+" without department");
+  const ub=a.filter(r=>r["Created Date"]&&r["Updated Date"]&&r["Updated Date"]<r["Created Date"]).length;if(ub)o.push(ub+" row(s) updated before created");return o}
 function resolve(){return"server";let u=SHEET_URL||new URLSearchParams(location.search).get("sheet")||localStorage.getItem("sheet_url")||"";u=u.trim();if(!u)return"";
   const g=u.match(/[#&?]gid=(\d+)/),gid=g?"&gid="+g[1]:"";
   if(/\/d\/e\//.test(u)){u=u.replace(/output=\w+/,"");return u.split("#")[0]+(u.includes("?")?"&":"?")+"output=csv"+gid}
@@ -114,11 +121,11 @@ function getXlsx(name,sheets){if(!window.XLSX){toast("Excel library not loaded (
   const wb=XLSX.utils.book_new();sheets.forEach(([n,rows,cols])=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows,cols?{header:cols}:{}),n));XLSX.writeFile(wb,name)}
 function bars(list,key){const mx=Math.max(1,...list.map(x=>x[1]));return list.map(([k,v])=>`<div class="bar ${F[key]===k?"on":""}" data-k="${key}" data-v="${esc(k)}"><span>${esc(k)}</span><div><i style="width:${v/mx*100}%"></i></div><b>${v}</b></div>`).join("")||`<div class="sub">No data</div>`}
 function donut(en,di){const t=en+di||1,c=2*Math.PI*40,e=en/t*c;return `<svg width="120" height="120" viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--bad)" stroke-width="14"/><circle cx="50" cy="50" r="40" fill="none" stroke="var(--ok)" stroke-width="14" stroke-dasharray="${e} ${c}" transform="rotate(-90 50 50)"/><text x="50" y="55" text-anchor="middle" font-size="18" font-weight="800" fill="currentColor">${Math.round(en/t*100)}%</text></svg>`}
-function filtered(a){return a.filter(x=>(!F.status||x.Status===F.status)&&(!F.role||x.Role===F.role)&&(!F.dep||x.Department===F.dep)&&(!F.q||Object.values(x).join(" ").toLowerCase().includes(F.q.toLowerCase()))).sort((a,b)=>String(a[sort.k]||"").localeCompare(String(b[sort.k]||""),undefined,{numeric:true})*sort.d)}
+function filtered(a){return a.filter(x=>(!F.status||x.Status===F.status)&&(!F.role||x.Role===F.role)&&(!F.dep||x.Department===F.dep)&&inr(x["Created Date"],F.cf,F.ct)&&inr(x["Updated Date"],F.uf,F.ut)&&(!F.q||Object.values(x).join(" ").toLowerCase().includes(F.q.toLowerCase()))).sort((a,b)=>String(a[sort.k]||"").localeCompare(String(b[sort.k]||""),undefined,{numeric:true})*sort.d)}
 function renderList(){const s=$("cs").value.toLowerCase(),all=Object.keys(D).sort();
   $("clist").innerHTML=`<div class="cust ${cur===null?"on":""}" data-c=""><b>All customers</b><span class="badge">${all.length}</span></div>`+
   all.filter(n=>n.toLowerCase().includes(s)).map(n=>{const m=months(n);return `<div class="cust ${cur===n?"on":""}" data-c="${esc(n)}"><b>${esc(n)}</b><span class="badge">${D[n][m[m.length-1]].length}</span></div>`}).join("");
-  $("clist").querySelectorAll(".cust").forEach(e=>e.onclick=()=>{cur=e.dataset.c||null;tab="dash";ym="";F={q:"",status:"",role:"",dep:""};render()});
+  $("clist").querySelectorAll(".cust").forEach(e=>e.onclick=()=>{cur=e.dataset.c||null;tab="dash";ym="";F={q:"",status:"",role:"",dep:"",cf:"",ct:"",uf:"",ut:""};render()});
   $("upd").textContent=demoOn?"Demo data":updated?"Updated "+updated.toLocaleTimeString():""}
 function diagHtml(){return `<div class="card"><h3>Diagnostics</h3><div><b>Mode:</b> ${esc(diag.mode)}</div><div class="sub" style="margin:4px 0 8px">Tabs found: ${diag.tabs.length}${diag.skipped.length?" · ignored (start with _): "+esc(diag.skipped.join(", ")):""}</div>`+
   diag.tabs.map(t=>`<div>${t.ok?"✅":"❌"} ${esc(t.name)} — ${t.ok?t.rows+" data row(s)"+(t.rows?"":" (empty or wrong headers)"):"could not read"}</div>`).join("")+`</div>`}
@@ -143,6 +150,7 @@ function render(){renderList();const m=$("main"),names=Object.keys(D).sort();
   if(tab==="dash"){
     if(!C[ym])ym=ms[ms.length-1];
     const a=C[ym],s=stats(a),rows=filtered(a),deps=count(a,"Department"),roles=count(a,"Role"),pm=ms[ms.indexOf(ym)-1],ps=pm?stats(C[pm]):null;
+    const cmk=/^\d{4}-\d{2}$/.test(ym)?ym:new Date().toISOString().slice(0,7),cc=a.filter(r=>(r["Created Date"]||"").slice(0,7)===cmk).length;
     const iss=issues(a),warn=iss.length?`<div class="warn">⚠ Data check: ${esc(iss.join(" · "))}</div>`:"";let chg="";if(pm){const d=diff(a,C[pm]),li=(t,arr,f)=>arr.length?`<div style="margin:6px 0"><b>${t} (${arr.length})</b> <span class="sub">${esc(arr.slice(0,8).map(f).join(", "))}${arr.length>8?" …":""}</span></div>`:"";
       chg=`<div class="card"><h3>Changes vs ${ml(pm)}</h3>${li("🆕 New",d.add,r=>r.Agent||r.LoginID)}${li("➖ Removed",d.rem,r=>r.Agent||r.LoginID)}${li("🔁 Changed",d.chg,x=>(x[0].Agent||x[0].LoginID)+" ("+x[1]+")")}${!d.add.length&&!d.rem.length&&!d.chg.length?`<div class="sub">No changes since last month.</div>`:""}</div>`}
     m.innerHTML=head+warn+`<div class="row"><b>Month:</b><select id="fm">${ms.slice().reverse().map(k=>`<option value="${k}" ${k===ym?"selected":""}>${ml(k)}</option>`).join("")}</select><span class="sub">showing ${rows.length} of ${s.tot}</span><span style="flex:1"></span><button id="dc">⬇ CSV</button><button class="pri" id="dx">⬇ Excel</button></div>
@@ -151,20 +159,22 @@ function render(){renderList();const m=$("main"),names=Object.keys(D).sort();
      <div class="kpi ${F.status==="Enabled"?"on":""}" style="--c:var(--ok)" data-f="Enabled"><small>Enabled</small><div>${s.en}</div>${delta(s.en,ps&&ps.en,pm)}</div>
      <div class="kpi ${F.status==="Disabled"?"on":""}" style="--c:var(--bad)" data-f="Disabled"><small>Disabled</small><div>${s.di}</div>${delta(s.di,ps&&ps.di,pm)}</div>
      <div class="kpi" style="--c:var(--warn)" data-f="role:Supervisor"><small>Supervisors</small><div>${s.sup}</div>${delta(s.sup,ps&&ps.sup,pm)}</div>
-     <div class="kpi" data-f="role:Agent"><small>Agents</small><div>${s.ag}</div>${delta(s.ag,ps&&ps.ag,pm)}</div></div>
+     <div class="kpi" data-f="role:Agent"><small>Agents</small><div>${s.ag}</div>${delta(s.ag,ps&&ps.ag,pm)}</div>
+     <div class="kpi ${F.cf?"on":""}" style="--c:var(--warn)" data-f="created"><small>Created in ${ml(cmk)}</small><div>${cc}</div></div></div>
     <div class="grid"><div class="card"><h3>Status</h3><div class="donut">${donut(s.en,s.di)}<div><span class="pill en">Enabled ${s.en}</span><div style="margin-top:8px"><span class="pill di">Disabled ${s.di}</span></div></div></div></div>
      <div class="card"><h3>By role</h3>${bars(roles,"role")}</div><div class="card"><h3>By department</h3>${bars(deps,"dep")}</div></div>${chg}
     <div class="card"><div class="filters"><input id="q" placeholder="Search name, ID, role…" value="${esc(F.q)}">
      <select id="fs"><option value="">All status</option><option ${F.status==="Enabled"?"selected":""}>Enabled</option><option ${F.status==="Disabled"?"selected":""}>Disabled</option></select>
      <select id="fr"><option value="">All roles</option>${roles.map(r=>`<option ${F.role===r[0]?"selected":""}>${esc(r[0])}</option>`).join("")}</select>
      <select id="fd"><option value="">All departments</option>${deps.map(r=>`<option ${F.dep===r[0]?"selected":""}>${esc(r[0])}</option>`).join("")}</select><button id="clr">Clear</button></div>
+     <div class="filters" style="margin-top:8px;align-items:center"><span class="sub">Created</span><input type="date" id="cf" value="${F.cf}" style="flex:0 1 150px"><span class="sub">to</span><input type="date" id="ct" value="${F.ct}" style="flex:0 1 150px"><span class="sub" style="margin-left:10px">Updated</span><input type="date" id="uf" value="${F.uf}" style="flex:0 1 150px"><span class="sub">to</span><input type="date" id="ut" value="${F.ut}" style="flex:0 1 150px"></div>
      <div class="tw" style="margin-top:12px"><table><tr>${COLS.map(c=>`<th data-s="${c}">${c==="Department"?"Dep":c} ${sort.k===c?(sort.d>0?"▲":"▼"):""}</th>`).join("")}</tr>
-     ${rows.map(r=>`<tr><td>${esc(r.LoginID)}</td><td>${esc(r.AgentID)}</td><td>${esc(r.Agent)}</td><td><span class="pill ${r.Status==="Enabled"?"en":"di"}">${r.Status}</span></td><td><span class="pill rl">${esc(r.Role)}</span></td><td>${esc(r.Department)}</td></tr>`).join("")||`<tr><td colspan="6" class="sub" style="text-align:center;padding:30px">No matching users</td></tr>`}</table></div></div>`;
+     ${rows.map(r=>`<tr><td>${esc(r.LoginID)}</td><td>${esc(r.AgentID)}</td><td>${esc(r.Agent)}</td><td><span class="pill ${r.Status==="Enabled"?"en":"di"}">${r.Status}</span></td><td><span class="pill rl">${esc(r.Role)}</span></td><td>${esc(r.Department)}</td><td>${fd(r["Created Date"])}</td><td>${fd(r["Updated Date"])}</td></tr>`).join("")||`<tr><td colspan="8" class="sub" style="text-align:center;padding:30px">No matching users</td></tr>`}</table></div></div>`;
     const rr=()=>{const p=$("q").selectionStart;render();const e=$("q");e.focus();e.setSelectionRange(p,p)};
     $("fm").onchange=e=>{ym=e.target.value;render()};$("q").oninput=e=>{F.q=e.target.value;rr()};
-    $("fs").onchange=e=>{F.status=e.target.value;render()};$("fr").onchange=e=>{F.role=e.target.value;render()};$("fd").onchange=e=>{F.dep=e.target.value;render()};
-    $("clr").onclick=()=>{F={q:"",status:"",role:"",dep:""};render()};
-    m.querySelectorAll(".kpi").forEach(k=>k.onclick=()=>{const f=k.dataset.f;F.status="";F.role="";if(f==="Enabled"||f==="Disabled")F.status=f;else if(f&&f.startsWith("role:"))F.role=f.slice(5);render()});
+    $("fs").onchange=e=>{F.status=e.target.value;render()};$("fr").onchange=e=>{F.role=e.target.value;render()};$("fd").onchange=e=>{F.dep=e.target.value;render()};["cf","ct","uf","ut"].forEach(k=>{$(k).onchange=e=>{F[k]=e.target.value;render()}});
+    $("clr").onclick=()=>{F={q:"",status:"",role:"",dep:"",cf:"",ct:"",uf:"",ut:""};render()};
+    m.querySelectorAll(".kpi").forEach(k=>k.onclick=()=>{const f=k.dataset.f;F.status="";F.role="";F.cf="";F.ct="";if(f==="Enabled"||f==="Disabled")F.status=f;else if(f&&f.startsWith("role:"))F.role=f.slice(5);else if(f==="created"){F.cf=cmk+"-01";F.ct=cmk+"-31"}render()});
     m.querySelectorAll(".bar").forEach(b=>b.onclick=()=>{const k=b.dataset.k,v=b.dataset.v;F[k]=F[k]===v?"":v;render()});
     m.querySelectorAll("th").forEach(h=>h.onclick=()=>{const k=h.dataset.s;sort={k,d:sort.k===k?-sort.d:1};render()});
     $("dc").onclick=()=>dl(`${cur}_${ym}.csv`,new Blob([getCsv(rows,COLS)],{type:"text/csv"}));
@@ -172,7 +182,7 @@ function render(){renderList();const m=$("main"),names=Object.keys(D).sort();
   }else{
     let hm=ms;if(H.f||H.t)hm=ms.filter(k=>(!H.f||k>=H.f)&&(!H.t||k<=H.t));else if(H.r!=="all")hm=ms.slice(-H.r);
     const deps=[...new Set(hm.flatMap(k=>C[k].map(r=>r.Department||"—")))].sort();
-    const hr=hm.map(k=>{const r=C[k],s=stats(r),dc=Object.fromEntries(count(r,"Department"));return{Month:ml(k),Total:s.tot,Enabled:s.en,Disabled:s.di,Supervisors:s.sup,Agents:s.ag,...Object.fromEntries(deps.map(d=>["Dep: "+d,dc[d]||0]))}});
+    const hr=hm.map(k=>{const r=C[k],s=stats(r),dc=Object.fromEntries(count(r,"Department"));return{Month:ml(k),Total:s.tot,Enabled:s.en,Disabled:s.di,Supervisors:s.sup,Agents:s.ag,"New created":r.filter(x=>(x["Created Date"]||"").slice(0,7)===(/^\d{4}-\d{2}$/.test(k)?k:new Date().toISOString().slice(0,7))).length,...Object.fromEntries(deps.map(d=>["Dep: "+d,dc[d]||0]))}});
     const mx=Math.max(1,...hr.map(r=>r.Total)),hd=hr.length?Object.keys(hr[0]):[];
     m.innerHTML=head+`<div class="card"><div class="filters"><select id="hr"><option value="3" ${H.r==="3"?"selected":""}>Last 3 months</option><option value="6" ${H.r==="6"?"selected":""}>Last 6 months</option><option value="all" ${H.r==="all"?"selected":""}>All months</option></select>
      <span class="sub" style="align-self:center">or from</span><input type="month" id="hf" value="${H.f}" style="flex:0 1 150px"><span class="sub" style="align-self:center">to</span><input type="month" id="ht" value="${H.t}" style="flex:0 1 150px">
