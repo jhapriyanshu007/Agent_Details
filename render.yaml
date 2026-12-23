@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: agent-dashboard
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn -w 1 --threads 4 -b 0.0.0.0:$PORT app:app
+    healthCheckPath: /healthz
+    envVars:
+      - key: SHEET_ID
+        sync: false        # paste your Google Sheet link in the Render dashboard
+      - key: APP_PASS
+        sync: false        # optional login password (leave empty for no login)
+      - key: PYTHON_VERSION
+        value: 3.11.9
